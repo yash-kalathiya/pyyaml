@@ -92,6 +92,22 @@ def test_path_resolver_dumper(data_filename, path_filename, verbose=False):
 
 test_path_resolver_dumper.unittest = ['.data', '.path']
 
+def test_non_specific_tag_empty_scalar(verbose=False):
+    for loader in (yaml.BaseLoader, yaml.SafeLoader, yaml.FullLoader, yaml.UnsafeLoader):
+        assert yaml.load(b'!\n', Loader=loader) == ''
+        assert yaml.load(b'a: !\n', Loader=loader) == {'a': ''}
+        assert yaml.load(b'- !\n', Loader=loader) == ['']
+        assert yaml.load(b'&a !\n', Loader=loader) == ''
+    assert yaml.load(b'a: &a\n', Loader=yaml.SafeLoader) == {'a': None}
+    events = list(yaml.parse(b'!\n'))
+    scalar_events = [e for e in events if isinstance(e, yaml.ScalarEvent)]
+    assert len(scalar_events) == 1
+    assert scalar_events[0].tag == '!'
+    assert scalar_events[0].implicit == (False, False)
+    assert scalar_events[0].value == ''
+
+test_non_specific_tag_empty_scalar.unittest = True
+
 if __name__ == '__main__':
     import test_appliance
     test_appliance.run(globals())
