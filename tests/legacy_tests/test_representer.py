@@ -38,6 +38,28 @@ def test_representer_types(code_filename, verbose=False):
 
 test_representer_types.unittest = ['.code']
 
+def test_represent_yaml_object_empty_state(verbose=False):
+    class EmptyYAMLObject(yaml.YAMLObject):
+        yaml_tag = '!EmptyYAMLObject'
+        yaml_loader = yaml.SafeLoader
+
+        def __init__(self):
+            pass
+
+        def __eq__(self, other):
+            return isinstance(other, EmptyYAMLObject)
+
+    obj = EmptyYAMLObject()
+    dumped = yaml.dump({'obj': obj})
+    if verbose:
+        print("DUMPED:")
+        print(dumped)
+    assert dumped == 'obj: !EmptyYAMLObject {}\n', repr(dumped)
+    loaded = yaml.safe_load(dumped)
+    assert loaded == {'obj': obj}, repr(loaded)
+
+test_represent_yaml_object_empty_state.unittest = True
+
 if __name__ == '__main__':
     import test_appliance
     test_appliance.run(globals())

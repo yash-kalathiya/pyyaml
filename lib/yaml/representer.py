@@ -225,6 +225,8 @@ class SafeRepresenter(BaseRepresenter):
             state = data.__getstate__()
         else:
             state = data.__dict__.copy()
+        if state is None:
+            state = {}
         return self.represent_mapping(tag, state, flow_style=flow_style)
 
     def represent_undefined(self, data):
