@@ -235,35 +235,45 @@ class SafeConstructor(BaseConstructor):
 
     def construct_yaml_bool(self, node):
         value = self.construct_scalar(node)
-        return self.bool_values[value.lower()]
+        try:
+            return self.bool_values[value.lower()]
+        except KeyError:
+            raise ConstructorError(None, None,
+                    "expected a boolean value, but found %r" % value,
+                    node.start_mark)
 
     def construct_yaml_int(self, node):
-        value = self.construct_scalar(node)
-        value = value.replace('_', '')
-        sign = +1
-        if value[0] == '-':
-            sign = -1
-        if value[0] in '+-':
-            value = value[1:]
-        if value == '0':
-            return 0
-        elif value.startswith('0b'):
-            return sign*int(value[2:], 2)
-        elif value.startswith('0x'):
-            return sign*int(value[2:], 16)
-        elif value[0] == '0':
-            return sign*int(value, 8)
-        elif ':' in value:
-            digits = [int(part) for part in value.split(':')]
-            digits.reverse()
-            base = 1
-            value = 0
-            for digit in digits:
-                value += digit*base
-                base *= 60
-            return sign*value
-        else:
-            return sign*int(value)
+        raw_value = self.construct_scalar(node)
+        value = raw_value.replace('_', '')
+        try:
+            sign = +1
+            if value[0] == '-':
+                sign = -1
+            if value[0] in '+-':
+                value = value[1:]
+            if value == '0':
+                return 0
+            elif value.startswith('0b'):
+                return sign*int(value[2:], 2)
+            elif value.startswith('0x'):
+                return sign*int(value[2:], 16)
+            elif value[0] == '0':
+                return sign*int(value, 8)
+            elif ':' in value:
+                digits = [int(part) for part in value.split(':')]
+                digits.reverse()
+                base = 1
+                value = 0
+                for digit in digits:
+                    value += digit*base
+                    base *= 60
+                return sign*value
+            else:
+                return sign*int(value)
+        except (ValueError, IndexError) as exc:
+            raise ConstructorError(None, None,
+                    "expected an integer value, but found %r: %s" % (raw_value, exc),
+                    node.start_mark)
 
     inf_value = 1e300
     while inf_value != inf_value*inf_value:
@@ -271,28 +281,33 @@ class SafeConstructor(BaseConstructor):
     nan_value = -inf_value/inf_value   # Trying to make a quiet NaN (like C99).
 
     def construct_yaml_float(self, node):
-        value = self.construct_scalar(node)
-        value = value.replace('_', '').lower()
-        sign = +1
-        if value[0] == '-':
-            sign = -1
-        if value[0] in '+-':
-            value = value[1:]
-        if value == '.inf':
-            return sign*self.inf_value
-        elif value == '.nan':
-            return self.nan_value
-        elif ':' in value:
-            digits = [float(part) for part in value.split(':')]
-            digits.reverse()
-            base = 1
-            value = 0.0
-            for digit in digits:
-                value += digit*base
-                base *= 60
-            return sign*value
-        else:
-            return sign*float(value)
+        raw_value = self.construct_scalar(node)
+        value = raw_value.replace('_', '').lower()
+        try:
+            sign = +1
+            if value[0] == '-':
+                sign = -1
+            if value[0] in '+-':
+                value = value[1:]
+            if value == '.inf':
+                return sign*self.inf_value
+            elif value == '.nan':
+                return self.nan_value
+            elif ':' in value:
+                digits = [float(part) for part in value.split(':')]
+                digits.reverse()
+                base = 1
+                value = 0.0
+                for digit in digits:
+                    value += digit*base
+                    base *= 60
+                return sign*value
+            else:
+                return sign*float(value)
+        except (ValueError, IndexError) as exc:
+            raise ConstructorError(None, None,
+                    "expected a float value, but found %r: %s" % (raw_value, exc),
+                    node.start_mark)
 
     def construct_yaml_binary(self, node):
         try:
@@ -324,34 +339,43 @@ class SafeConstructor(BaseConstructor):
 
     def construct_yaml_timestamp(self, node):
         value = self.construct_scalar(node)
-        match = self.timestamp_regexp.match(node.value)
+        match = self.timestamp_regexp.match(value)
+        if not match:
+            raise ConstructorError(None, None,
+                    "expected a timestamp value, but found %r" % value,
+                    node.start_mark)
         values = match.groupdict()
-        year = int(values['year'])
-        month = int(values['month'])
-        day = int(values['day'])
-        if not values['hour']:
-            return datetime.date(year, month, day)
-        hour = int(values['hour'])
-        minute = int(values['minute'])
-        second = int(values['second'])
-        fraction = 0
-        tzinfo = None
-        if values['fraction']:
-            fraction = values['fraction'][:6]
-            while len(fraction) < 6:
-                fraction += '0'
-            fraction = int(fraction)
-        if values['tz_sign']:
-            tz_hour = int(values['tz_hour'])
-            tz_minute = int(values['tz_minute'] or 0)
-            delta = datetime.timedelta(hours=tz_hour, minutes=tz_minute)
-            if values['tz_sign'] == '-':
-                delta = -delta
-            tzinfo = datetime.timezone(delta)
-        elif values['tz']:
-            tzinfo = datetime.timezone.utc
-        return datetime.datetime(year, month, day, hour, minute, second, fraction,
-                                 tzinfo=tzinfo)
+        try:
+            year = int(values['year'])
+            month = int(values['month'])
+            day = int(values['day'])
+            if not values['hour']:
+                return datetime.date(year, month, day)
+            hour = int(values['hour'])
+            minute = int(values['minute'])
+            second = int(values['second'])
+            fraction = 0
+            tzinfo = None
+            if values['fraction']:
+                fraction = values['fraction'][:6]
+                while len(fraction) < 6:
+                    fraction += '0'
+                fraction = int(fraction)
+            if values['tz_sign']:
+                tz_hour = int(values['tz_hour'])
+                tz_minute = int(values['tz_minute'] or 0)
+                delta = datetime.timedelta(hours=tz_hour, minutes=tz_minute)
+                if values['tz_sign'] == '-':
+                    delta = -delta
+                tzinfo = datetime.timezone(delta)
+            elif values['tz']:
+                tzinfo = datetime.timezone.utc
+            return datetime.datetime(year, month, day, hour, minute, second, fraction,
+                                     tzinfo=tzinfo)
+        except ValueError as exc:
+            raise ConstructorError(None, None,
+                    "failed to construct timestamp %r: %s" % (value, exc),
+                    node.start_mark)
 
     def construct_yaml_omap(self, node):
         # Note: we do not check for duplicate keys, because it's too
