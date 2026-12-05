@@ -98,6 +98,21 @@ def test_emitter_events(events_filename, verbose=False):
     new_events = list(yaml.parse(output))
     _compare_events(events, new_events)
 
+def test_emitter_nel(verbose=False):
+    data = {'status': 'Loading\x85', 'note': 'a\x85b', 'key\x851': '\x85start'}
+    for allow_unicode in [False, True]:
+        for style in [None, '', '\'', '"', '|', '>']:
+            output = yaml.dump(data, Dumper=yaml.SafeDumper,
+                    allow_unicode=allow_unicode, default_style=style)
+            if verbose:
+                print("OUTPUT (allow_unicode=%r, style=%r):" % (allow_unicode, style))
+                print(output)
+            assert '\\N' in output, repr(output)
+            loaded = yaml.safe_load(output)
+            assert loaded == data, (loaded, data)
+
+test_emitter_nel.unittest = True
+
 if __name__ == '__main__':
     import test_appliance
     test_appliance.run(globals())
