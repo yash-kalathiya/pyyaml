@@ -296,6 +296,39 @@ def test_subclass_blacklist_types(data_filename, verbose=False):
 
 test_subclass_blacklist_types.unittest = ['.subclass_blacklist']
 
+def test_invalid_scalar_tags(verbose=False):
+    invalid_inputs = [
+        '!!bool "maybe"',
+        '!!bool ""',
+        '!!int "abc"',
+        '!!int ""',
+        '!!int "+"',
+        '!!int "-"',
+        '!!int "_"',
+        '!!int "0x"',
+        '!!int "0b"',
+        '!!int "08"',
+        '!!int "1:abc"',
+        '!!int "1:"',
+        '!!float "abc"',
+        '!!float ""',
+        '!!float "+"',
+        '!!float "-"',
+        '!!float "_"',
+        '!!float "1:abc"',
+        '!!float "1:"',
+    ]
+    for data in invalid_inputs:
+        try:
+            yaml.safe_load(data)
+        except yaml.constructor.ConstructorError as exc:
+            if verbose:
+                print("%s: %s -> %s" % (exc.__class__.__name__, data, exc))
+        else:
+            raise AssertionError("expected ConstructorError for %r" % data)
+
+test_invalid_scalar_tags.unittest = True
+
 if __name__ == '__main__':
     import sys, test_constructor
     sys.modules['test_constructor'] = sys.modules['__main__']
